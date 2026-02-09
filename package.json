@@ -1,6 +1,6 @@
 {
   "name": "@eziocm/uazapi",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "TypeScript SDK for the UAZAPI WhatsApp API - instances, messages, contacts, groups, chats, webhooks, labels, campaigns, and AI chatbot",
   "author": "eziocm",
   "license": "MIT",
