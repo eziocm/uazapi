@@ -1,0 +1,59 @@
+{
+  "name": "@eziocm/uazapi",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for the UAZAPI WhatsApp API - instances, messages, contacts, groups, chats, webhooks, labels, campaigns, and AI chatbot",
+  "author": "eziocm",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "whatsapp",
+    "whatsapp-api",
+    "uazapi",
+    "whatsapp-bot",
+    "whatsapp-sdk",
+    "messaging",
+    "chatbot",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eziocm/uazapi.git"
+  },
+  "scripts": {
+    "build": "tsup",
+    "clean": "rm -rf dist",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run clean && npm run lint && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^25.2.2",
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0",
+    "vitest": "^2.0.0"
+  }
+}
