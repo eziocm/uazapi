@@ -1,7 +1,7 @@
 /**
  * UAZAPI SDK - HTTP Client Base
  *
- * Cliente HTTP base com tratamento de erros, retry e tipagem forte.
+ * Cliente HTTP base com tratamento de erros, timeout e autenticação.
  * Todas as requisições à API UAZAPI passam por este módulo.
  */
 
@@ -28,9 +28,10 @@ export class UazapiError extends Error {
       response?: unknown
       path?: string
       method?: string
+      cause?: unknown
     }
   ) {
-    super(message)
+    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined)
     this.name = 'UazapiError'
     this.statusCode = options?.statusCode
     this.response = options?.response
@@ -46,18 +47,28 @@ export class UazapiError extends Error {
 /** Métodos HTTP suportados */
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+/** Valor aceito em query string. Arrays viram valores separados por vírgula. */
+export type QueryValue = string | number | boolean | readonly (string | number | boolean)[] | null | undefined
+
 /** Opções para uma requisição individual */
 export interface RequestOptions {
-  /** Tipo de autenticação (admin ou instance) */
+  /**
+   * Tipo de autenticação:
+   * - `instance` (padrão): header `token`
+   * - `admin`: header `admintoken`
+   * - `none`: nenhum header de autenticação
+   */
   authType?: AuthType
   /** Token da instância (obrigatório para authType='instance') */
   instanceToken?: string
-  /** Query parameters */
-  params?: Record<string, string | number | boolean | undefined>
-  /** Timeout específico para esta requisição (ms) */
+  /** Query parameters (`undefined`/`null` são ignorados) */
+  params?: object
+  /** Timeout específico para esta requisição (ms). `0` desativa o timeout. */
   timeout?: number
   /** Headers adicionais */
   headers?: Record<string, string>
+  /** Sinal para cancelar a requisição */
+  signal?: AbortSignal
 }
 
 /**
@@ -70,7 +81,7 @@ export interface RequestOptions {
  *   adminToken: 'seu-admin-token',
  * })
  *
- * const result = await http.post<SendMessageResponse>(
+ * const result = await http.post(
  *   '/send/text',
  *   { number: '5511999999999', text: 'Olá!' },
  *   { authType: 'instance', instanceToken: 'token-da-instancia' }
@@ -98,49 +109,128 @@ export class HttpClient {
     return this.config.adminToken
   }
 
-  /** Chave OpenAI configurada */
+  /** Chave OpenAI configurada (usada como padrão na transcrição de áudios) */
   get openaiApiKey(): string | undefined {
     return this.config.openaiApiKey
   }
 
-  /**
-   * Realiza uma requisição GET.
-   */
-  async get<T>(path: string, options?: RequestOptions): Promise<T> {
+  /** Realiza uma requisição GET. */
+  async get<T = unknown>(path: string, options?: RequestOptions): Promise<T> {
     return this.request<T>('GET', path, undefined, options)
   }
 
-  /**
-   * Realiza uma requisição POST.
-   */
-  async post<T>(path: string, body?: Record<string, unknown>, options?: RequestOptions): Promise<T> {
+  /** Realiza uma requisição POST. */
+  async post<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
     return this.request<T>('POST', path, body, options)
   }
 
-  /**
-   * Realiza uma requisição PUT.
-   */
-  async put<T>(path: string, body?: Record<string, unknown>, options?: RequestOptions): Promise<T> {
+  /** Realiza uma requisição PUT. */
+  async put<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
     return this.request<T>('PUT', path, body, options)
   }
 
-  /**
-   * Realiza uma requisição DELETE.
-   */
-  async delete<T>(path: string, body?: Record<string, unknown>, options?: RequestOptions): Promise<T> {
+  /** Realiza uma requisição PATCH. */
+  async patch<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+    return this.request<T>('PATCH', path, body, options)
+  }
+
+  /** Realiza uma requisição DELETE. */
+  async delete<T = unknown>(path: string, body?: unknown, options?: RequestOptions): Promise<T> {
     return this.request<T>('DELETE', path, body, options)
   }
 
   /**
-   * Monta os headers da requisição com base no tipo de autenticação.
+   * Monta a URL completa com query parameters.
    *
-   * - `admin`: usa o header `admintoken`
-   * - `instance`: usa o header `token`
+   * Preserva qualquer prefixo de path presente em `baseUrl`
+   * (ex.: `https://proxy.example/uazapi` + `/send/text`).
    */
-  private buildHeaders(options?: RequestOptions): Record<string, string> {
+  buildUrl(path: string, params?: object): string {
+    if (this.config.baseUrl.includes('[SERVER]')) {
+      throw new UazapiError(
+        'Server URL não configurada. Informe baseUrl (ex.: https://api.uazapi.com) ou defina UAZAPI_URL.'
+      )
+    }
+    const base = this.config.baseUrl.replace(/\/+$/, '')
+    const url = new URL(base + (path.startsWith('/') ? path : `/${path}`))
+
+    if (params) {
+      for (const [key, value] of Object.entries(params as Record<string, QueryValue>)) {
+        if (value === undefined || value === null) continue
+        url.searchParams.set(key, Array.isArray(value) ? value.join(',') : String(value))
+      }
+    }
+
+    return url.toString()
+  }
+
+  /**
+   * Executa a requisição e devolve o `Response` bruto (sem parse),
+   * já validado (status 2xx). Útil para streams como SSE.
+   */
+  async raw(method: HttpMethod, path: string, body?: unknown, options?: RequestOptions): Promise<Response> {
+    const url = this.buildUrl(path, options?.params)
+    const headers = this.buildHeaders(options, body !== undefined)
+    const timeout = options?.timeout ?? this.config.timeout
+
+    const signals: AbortSignal[] = []
+    if (options?.signal) signals.push(options.signal)
+    if (timeout > 0) signals.push(AbortSignal.timeout(timeout))
+    const signal = signals.length > 1 ? anySignal(signals) : signals[0]
+
+    let response: Response
+    try {
+      response = await fetch(url, {
+        method,
+        headers,
+        signal,
+        body: body !== undefined && method !== 'GET' ? JSON.stringify(body) : undefined,
+      })
+    } catch (error) {
+      if (isAbortError(error)) {
+        const timedOut = !options?.signal?.aborted
+        throw new UazapiError(
+          timedOut ? `UAZAPI request timeout after ${timeout}ms` : 'UAZAPI request aborted',
+          { path, method, cause: error }
+        )
+      }
+      throw new UazapiError(
+        error instanceof Error ? error.message : 'Erro desconhecido na requisição UAZAPI',
+        { path, method, cause: error }
+      )
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '')
+      let errorBody: unknown = text || null
+      try {
+        errorBody = text ? JSON.parse(text) : null
+      } catch {
+        // corpo não é JSON — mantém o texto
+      }
+
+      const apiMessage =
+        errorBody && typeof errorBody === 'object'
+          ? ((errorBody as Record<string, unknown>).error ?? (errorBody as Record<string, unknown>).message)
+          : undefined
+
+      throw new UazapiError(
+        `UAZAPI request failed: ${response.status} ${response.statusText}` +
+          (typeof apiMessage === 'string' && apiMessage ? ` - ${apiMessage}` : ''),
+        { statusCode: response.status, response: errorBody, path, method }
+      )
+    }
+
+    return response
+  }
+
+  /**
+   * Monta os headers da requisição com base no tipo de autenticação.
+   */
+  private buildHeaders(options: RequestOptions | undefined, hasBody: boolean): Record<string, string> {
     const headers: Record<string, string> = {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
       ...this.config.headers,
       ...options?.headers,
     }
@@ -167,105 +257,58 @@ export class HttpClient {
   }
 
   /**
-   * Monta a URL completa com query parameters.
-   */
-  private buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>): string {
-    const url = new URL(path, this.config.baseUrl)
-
-    if (params) {
-      for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined) {
-          url.searchParams.set(key, String(value))
-        }
-      }
-    }
-
-    return url.toString()
-  }
-
-  /**
-   * Requisição HTTP genérica com tratamento de erros.
+   * Requisição HTTP genérica com parse da resposta.
    */
   private async request<T>(
     method: HttpMethod,
     path: string,
-    body?: Record<string, unknown>,
+    body?: unknown,
     options?: RequestOptions
   ): Promise<T> {
-    const url = this.buildUrl(path, options?.params)
-    const headers = this.buildHeaders(options)
-    const timeout = options?.timeout ?? this.config.timeout
+    const response = await this.raw(method, path, body, options)
 
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), timeout)
+    if (response.status === 204) {
+      return undefined as T
+    }
+
+    const text = await response.text()
+    if (!text) {
+      return undefined as T
+    }
 
     try {
-      const fetchOptions: RequestInit = {
-        method,
-        headers,
-        signal: controller.signal,
-      }
-
-      if (body && method !== 'GET') {
-        fetchOptions.body = JSON.stringify(body)
-      }
-
-      const response = await fetch(url, fetchOptions)
-
-      if (!response.ok) {
-        let errorBody: unknown = null
-        try {
-          errorBody = await response.json()
-        } catch {
-          // corpo da resposta não é JSON
-        }
-
-        throw new UazapiError(
-          `UAZAPI request failed: ${response.status} ${response.statusText}`,
-          {
-            statusCode: response.status,
-            response: errorBody,
-            path,
-            method,
-          }
-        )
-      }
-
-      // Tenta parsear como JSON, fallback para texto
-      const contentType = response.headers.get('content-type')
-      if (contentType?.includes('application/json')) {
-        return (await response.json()) as T
-      }
-
-      // Para respostas sem corpo (204 No Content)
-      if (response.status === 204) {
-        return {} as T
-      }
-
-      // Tenta JSON mesmo sem content-type explícito
-      try {
-        return (await response.json()) as T
-      } catch {
-        return (await response.text()) as unknown as T
-      }
-    } catch (error) {
-      if (error instanceof UazapiError) {
-        throw error
-      }
-
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new UazapiError(`UAZAPI request timeout after ${timeout}ms`, {
-          path,
-          method,
-        })
-      }
-
-      throw new UazapiError(
-        error instanceof Error ? error.message : 'Erro desconhecido na requisição UAZAPI',
-        { path, method }
-      )
-    } finally {
-      clearTimeout(timeoutId)
+      return JSON.parse(text) as T
+    } catch {
+      return text as unknown as T
     }
   }
+}
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    ((error as { name: string }).name === 'AbortError' || (error as { name: string }).name === 'TimeoutError')
+  )
+}
+
+/** Combina vários AbortSignals (fallback para runtimes sem AbortSignal.any). */
+function anySignal(signals: AbortSignal[]): AbortSignal {
+  const native = (AbortSignal as unknown as { any?: (s: AbortSignal[]) => AbortSignal }).any
+  if (native) return native(signals)
+
+  const controller = new AbortController()
+  for (const s of signals) {
+    if (s.aborted) {
+      controller.abort(s.reason)
+      break
+    }
+    s.addEventListener('abort', () => controller.abort(s.reason), { once: true })
+  }
+  return controller.signal
 }

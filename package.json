@@ -1,7 +1,7 @@
 {
   "name": "@eziocm/uazapi",
-  "version": "1.0.0",
-  "description": "TypeScript SDK for the UAZAPI WhatsApp API - instances, messages, contacts, groups, chats, webhooks, labels, campaigns, and AI chatbot",
+  "version": "2.0.0",
+  "description": "TypeScript SDK for the uazapi WhatsApp API v3 (OpenAPI 3.0.2) - full coverage of all 161 operations: instances, messages, groups, communities, newsletters, webhooks, SSE, bulk sender, CRM, business catalog and more",
   "author": "eziocm",
   "license": "MIT",
   "type": "module",
@@ -23,6 +23,7 @@
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
@@ -35,8 +36,10 @@
     "whatsapp-bot",
     "whatsapp-sdk",
     "messaging",
-    "chatbot",
-    "typescript"
+    "typescript",
+    "newsletter",
+    "sse",
+    "openapi"
   ],
   "repository": {
     "type": "git",
@@ -48,10 +51,13 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "npm run clean && npm run lint && npm run test && npm run build"
+    "prepublishOnly": "npm run clean && npm run lint && npm run test && npm run build",
+    "generate": "openapi-typescript openapi/uazapi.json -o src/generated/openapi.ts && node scripts/generate-aliases.mjs",
+    "spec:update": "curl -fsSL https://docs.uazapi.com/openapi-bundled.json -o openapi/uazapi.json && npm run generate"
   },
   "devDependencies": {
     "@types/node": "^25.2.2",
+    "openapi-typescript": "^7.13.0",
     "tsup": "^8.0.0",
     "typescript": "^5.4.0",
     "vitest": "^2.0.0"

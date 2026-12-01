@@ -1,24 +1,29 @@
 import { describe, it, expect } from 'vitest'
 import { UazapiClient } from '../src/uazapi-client'
-import { createUazapiClient, uazapiClient } from '../src/index'
-import {
-  InstanceModule,
-  SendModule,
-  MessageModule,
-  ContactModule,
-  GroupModule,
-  ChatModule,
-  WebhookModule,
-  LabelModule,
-  CampaignModule,
-  ChatbotModule,
-  ProxyModule,
-  ProfileModule,
-  BusinessModule,
-  CallModule,
-  QuickReplyModule,
-  ChatwootModule,
-} from '../src/modules'
+import { createUazapiClient, uazapiClient, DEFAULT_BASE_URL } from '../src/index'
+import * as modules from '../src/modules'
+
+const MODULES: [keyof UazapiClient, keyof typeof modules][] = [
+  ['admin', 'AdminModule'],
+  ['instance', 'InstanceModule'],
+  ['proxy', 'ProxyModule'],
+  ['profile', 'ProfileModule'],
+  ['send', 'SendModule'],
+  ['message', 'MessageModule'],
+  ['group', 'GroupModule'],
+  ['newsletter', 'NewsletterModule'],
+  ['webhook', 'WebhookModule'],
+  ['sse', 'SseModule'],
+  ['campaign', 'CampaignModule'],
+  ['chat', 'ChatModule'],
+  ['contact', 'ContactModule'],
+  ['lead', 'LeadModule'],
+  ['label', 'LabelModule'],
+  ['call', 'CallModule'],
+  ['chatwoot', 'ChatwootModule'],
+  ['business', 'BusinessModule'],
+  ['quickReply', 'QuickReplyModule'],
+]
 
 describe('UazapiClient', () => {
   const client = new UazapiClient({
@@ -26,37 +31,35 @@ describe('UazapiClient', () => {
     adminToken: 'test-token',
   })
 
-  it('initializes all 16 modules', () => {
-    expect(client.instance).toBeInstanceOf(InstanceModule)
-    expect(client.send).toBeInstanceOf(SendModule)
-    expect(client.message).toBeInstanceOf(MessageModule)
-    expect(client.contact).toBeInstanceOf(ContactModule)
-    expect(client.group).toBeInstanceOf(GroupModule)
-    expect(client.chat).toBeInstanceOf(ChatModule)
-    expect(client.webhook).toBeInstanceOf(WebhookModule)
-    expect(client.label).toBeInstanceOf(LabelModule)
-    expect(client.campaign).toBeInstanceOf(CampaignModule)
-    expect(client.chatbot).toBeInstanceOf(ChatbotModule)
-    expect(client.proxy).toBeInstanceOf(ProxyModule)
-    expect(client.profile).toBeInstanceOf(ProfileModule)
-    expect(client.business).toBeInstanceOf(BusinessModule)
-    expect(client.call).toBeInstanceOf(CallModule)
-    expect(client.quickReply).toBeInstanceOf(QuickReplyModule)
-    expect(client.chatwoot).toBeInstanceOf(ChatwootModule)
+  it.each(MODULES)('client.%s é um %s', (prop, cls) => {
+    expect(client[prop]).toBeInstanceOf(modules[cls] as unknown as new (...a: never[]) => unknown)
+  })
+
+  it('expõe o HttpClient subjacente', () => {
+    expect(client.http.baseUrl).toBe('https://test.uazapi.com')
   })
 })
 
 describe('createUazapiClient', () => {
   it('creates a valid UazapiClient instance', () => {
-    const client = createUazapiClient({
-      baseUrl: 'https://custom.uazapi.com',
-    })
+    const client = createUazapiClient({ baseUrl: 'https://custom.uazapi.com' })
     expect(client).toBeInstanceOf(UazapiClient)
+    expect(client.http.baseUrl).toBe('https://custom.uazapi.com')
   })
 
   it('works without arguments (uses env defaults)', () => {
-    const client = createUazapiClient()
-    expect(client).toBeInstanceOf(UazapiClient)
+    expect(createUazapiClient()).toBeInstanceOf(UazapiClient)
+  })
+
+  it('usa o placeholder DEFAULT_BASE_URL sem baseUrl nem UAZAPI_URL', () => {
+    const prev = process.env.UAZAPI_URL
+    delete process.env.UAZAPI_URL
+    try {
+      expect(createUazapiClient().http.baseUrl).toBe(DEFAULT_BASE_URL)
+      expect(DEFAULT_BASE_URL).toBe('https://[SERVER].uazapi.com')
+    } finally {
+      if (prev !== undefined) process.env.UAZAPI_URL = prev
+    }
   })
 })
 

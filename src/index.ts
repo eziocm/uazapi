@@ -1,10 +1,11 @@
 /**
  * UAZAPI SDK - WhatsApp API Client
  *
- * Pacote independente e completo para interagir com a API UAZAPI v2.
- * Cobre todos os 103 endpoints: instâncias, mensagens, contatos, grupos,
- * chats, webhooks, labels, campanhas, chatbot IA, proxy, perfil,
- * business, chamadas, respostas rápidas, chatwoot e comunidades.
+ * SDK TypeScript completo para a API uazapi v3 (contrato OpenAPI 3.0.2).
+ * Cobre todas as 161 operações: administração, instâncias, proxy, perfil,
+ * envio, mensagens, grupos, comunidades, canais, webhooks, SSE, envio em
+ * massa, chats, contatos, CRM, etiquetas, chamadas, Chatwoot, Business e
+ * respostas rápidas.
  *
  * @packageDocumentation
  *
@@ -29,227 +30,57 @@ export { UazapiClient } from './uazapi-client'
 
 // HTTP client & error
 export { HttpClient, UazapiError } from './http-client'
-export type { HttpMethod, RequestOptions } from './http-client'
+export type { HttpMethod, RequestOptions, QueryValue } from './http-client'
 
-// All types
+// Config
+export type { UazapiClientConfig, AuthType } from './types'
+
+// Helpers de tipo sobre o contrato OpenAPI
 export type {
-  // Config
-  UazapiClientConfig,
-  AuthType,
-  UazapiResponse,
-  UazapiErrorResponse,
-
-  // Instance
-  InstanceConnectionStatus,
-  PresenceType,
-  InstanceData,
-  CreateInstanceRequest,
-  CreateInstanceResponse,
-  ListInstancesResponse,
-  InstanceStatusResponse,
-  ConnectInstanceRequest,
-  ConnectInstanceResponse,
-  SetPresenceRequest,
-  UpdateProfileRequest,
-  RenameInstanceRequest,
-  UpdateInstanceNameRequest,
-  UpdateChatbotSettingsRequest,
-
-  // Send - Text
-  SendTextRequest,
-  SendMessageResponse,
-  SendLinkRequest,
-
-  // Send - Media
-  SendMediaRequest,
-  MediaType,
-  SendImageRequest,
-  SendAudioRequest,
-  SendVideoRequest,
-  SendDocumentRequest,
-  SendFileRequest,
-  SendFile64Request,
-  SendStickerRequest,
-  SendPttRequest,
-  SendGifRequest,
-
-  // Send - Contact & Location
-  SendContactRequest,
-  ContactData,
-  SendLocationRequest,
-
-  // Send - Interactive
-  MessageButton,
-  SendButtonsRequest,
-  ListSection,
-  ListRow,
-  SendListRequest,
-  PollOption,
-  SendPollRequest,
-  SendReactionRequest,
-  SendTemplateRequest,
-  SendStatusRequest,
-  SendCarouselRequest,
-  CarouselCard,
-  SendMenuRequest,
-  SendLocationButtonRequest,
-  SendRequestPaymentRequest,
-  SendPixButtonRequest,
-
-  // Message Operations
-  DownloadMessageRequest,
-  DownloadMessageResponse,
-  EditMessageRequest,
-  DeleteMessageRequest,
-  ReadMessageRequest,
-  MessageOperationResponse,
-  MessagePresenceRequest,
-  ChatPresenceType,
-  FindMessagesRequest,
-  MessageReactRequest,
-  MarkReadRequest,
-
-  // Contact
-  ContactInfo,
-  CheckNumberRequest,
-  CheckNumberResponse,
-  BlockContactRequest,
-  RemoveContactRequest,
-  ChatCheckRequest,
-  ChatDetailsRequest,
-  ChatBlockRequest,
-  ContactsListRequest,
-
-  // Group
-  GroupInfo,
-  GroupParticipant,
-  CreateGroupRequest,
-  CreateGroupResponse,
-  GetGroupInfoRequest,
-  UpdateGroupRequest,
-  GroupParticipantsRequest,
-  LeaveGroupRequest,
-  GetInviteLinkRequest,
-  GetInviteLinkResponse,
-  SetGroupPhotoRequest,
-  ParticipantAction,
-  UpdateParticipantsRequest,
-  UpdateGroupNameRequest,
-  UpdateGroupDescriptionRequest,
-  UpdateGroupImageRequest,
-  InviteInfoRequest,
-  JoinGroupRequest,
-  UpdateAnnounceRequest,
-  UpdateLockedRequest,
-  ResetInviteCodeRequest,
-
-  // Community
-  CreateCommunityRequest,
-  EditCommunityGroupsRequest,
-
-  // Chat
-  ChatData,
-  ChatActionRequest,
-  SearchChatsRequest,
-  ChatFindRequest,
-  ChatLabelsRequest,
-  EditLeadRequest,
-
-  // Webhook
-  WebhookEventType,
-  SetWebhookRequest,
-  GetWebhookResponse,
-
-  // Webhook Payloads (recebidos)
-  WebhookPayloadEventType,
-  MessageType,
-  MessageMediaType,
-  AudioContent,
-  WebhookMessage,
-  WebhookChat,
+  OperationId,
+  RequestBody,
+  ResponseBody,
+  QueryParams,
+  PathParams,
+  OrVoid,
+  WebhookEventName,
+  WebhookPayloads,
   WebhookPayload,
+} from './api-types'
 
-  // Label
-  LabelData,
-  ManageLabelRequest,
-  EditLabelRequest,
+// Aliases gerados: <Operacao>Request / Response / Query / Path + schemas
+export type * from './generated/aliases'
 
-  // Campaign/Sender
-  CampaignData,
-  CampaignStatus,
-  CreateCampaignRequest,
-  CreateAdvancedCampaignRequest,
-  CampaignActionRequest,
-  CampaignMessage,
-  SenderRequest,
-  SenderActionRequest,
+// Tipos crus gerados pelo openapi-typescript
+export type { paths, operations, components, webhooks } from './generated/openapi'
 
-  // Chatbot
-  ChatbotConfig,
-  SetChatbotConfigRequest,
-  ChatbotAgent,
-  CreateChatbotAgentRequest,
-  KnowledgeBase,
-  CreateKnowledgeBaseRequest,
-  ChatbotTrigger,
-  EditTriggerRequest,
-  ChatbotFunction,
-  EditFunctionRequest,
-
-  // Proxy
-  ProxyConfig,
-  SetProxyRequest,
-
-  // Profile
-  SetProfileNameRequest,
-  SetProfileImageRequest,
-
-  // Business
-  BusinessProfile,
-  BusinessCategory,
-  GetBusinessProfileRequest,
-  UpdateBusinessProfileRequest,
-  CatalogProduct,
-  CatalogListRequest,
-  CatalogInfoRequest,
-  CatalogDeleteRequest,
-  CatalogVisibilityRequest,
-
-  // Call
-  MakeCallRequest,
-  RejectCallRequest,
-
-  // QuickReply
-  QuickReply,
-  EditQuickReplyRequest,
-
-  // CRM
-  UpdateFieldsMapRequest,
-
-  // Chatwoot
-  ChatwootConfig,
-  UpdateChatwootConfigRequest,
-} from './types'
+// Webhooks / SSE
+export { WEBHOOK_EVENTS, isWebhookEvent } from './webhook-events'
 
 // Module classes (para uso avançado / extensão)
 export {
+  AdminModule,
   InstanceModule,
-  SendModule,
-  MessageModule,
-  ContactModule,
-  GroupModule,
-  ChatModule,
-  WebhookModule,
-  LabelModule,
-  CampaignModule,
-  ChatbotModule,
   ProxyModule,
   ProfileModule,
-  BusinessModule,
+  SendModule,
+  MessageModule,
+  GroupModule,
+  NewsletterModule,
+  WebhookModule,
+  SseModule,
+  parseEventStream,
+  CampaignModule,
+  ChatModule,
+  ContactModule,
+  LeadModule,
+  LabelModule,
   CallModule,
-  QuickReplyModule,
   ChatwootModule,
+  BusinessModule,
+  QuickReplyModule,
 } from './modules'
+export type { SseEvent, SseSubscribeOptions, SseMessageFilter } from './modules'
 
 // =============================================================================
 // Factory Functions & Default Instance
@@ -259,13 +90,25 @@ import { UazapiClient } from './uazapi-client'
 import type { UazapiClientConfig } from './types'
 
 /**
+ * Placeholder da Server URL usado quando nem `baseUrl` nem `UAZAPI_URL` são informados.
+ * Substitua `[SERVER]` pelo subdomínio do seu servidor (ex.: `https://api.uazapi.com`).
+ * Requisições feitas com o placeholder lançam `UazapiError`.
+ */
+export const DEFAULT_BASE_URL = 'https://[SERVER].uazapi.com'
+
+const env = (key: string): string | undefined =>
+  typeof process !== 'undefined' ? process.env?.[key] : undefined
+
+/**
  * Cria uma nova instância do cliente UAZAPI.
+ * Campos não informados caem para as variáveis de ambiente
+ * `UAZAPI_URL`, `UAZAPI_ADMIN_TOKEN` e `OPENAI_API_KEY`.
  */
 export function createUazapiClient(config?: Partial<UazapiClientConfig>): UazapiClient {
   return new UazapiClient({
-    baseUrl: config?.baseUrl || process.env.UAZAPI_URL || 'https://[SERVER].uazapi.com',
-    adminToken: config?.adminToken || process.env.UAZAPI_ADMIN_TOKEN || '',
-    openaiApiKey: config?.openaiApiKey || process.env.OPENAI_API_KEY || '',
+    baseUrl: config?.baseUrl || env('UAZAPI_URL') || DEFAULT_BASE_URL,
+    adminToken: config?.adminToken || env('UAZAPI_ADMIN_TOKEN') || '',
+    openaiApiKey: config?.openaiApiKey || env('OPENAI_API_KEY') || '',
     timeout: config?.timeout ?? 30_000,
     headers: config?.headers,
   })

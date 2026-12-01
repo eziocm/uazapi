@@ -1,253 +1,288 @@
 # @eziocm/uazapi
 
-TypeScript SDK completo para a API UAZAPI WhatsApp. Cobre todos os endpoints: instancias, mensagens, contatos, grupos, chats, webhooks, labels, campanhas e chatbot IA.
+SDK TypeScript para a API [uazapi](https://docs.uazapi.com) (WhatsApp), **v3 — contrato OpenAPI 3.0.2**.
 
-## Instalacao
+- Cobre as **161 operações** do contrato oficial, com um teste que confere cada uma contra o spec.
+- Tipos de request e response **gerados do OpenAPI oficial**: autocomplete e validação em todos os campos.
+- Payloads de webhook e SSE tipados para os 14 eventos.
+- Sem dependências em runtime (usa `fetch` nativo) e build dual ESM/CJS. Requer Node 18 ou mais recente.
+
+## Instalação
 
 ```bash
 npm install @eziocm/uazapi
 ```
 
-## Quick Start
+## Início rápido
 
 ```typescript
 import { UazapiClient } from '@eziocm/uazapi'
 
 const client = new UazapiClient({
   baseUrl: 'https://sua-instancia.uazapi.com',
-  adminToken: 'seu-admin-token',
+  adminToken: 'seu-admin-token', // só para operações administrativas
 })
 
-// Enviar mensagem de texto
-await client.send.text('instance-token', {
+const res = await client.send.text('instance-token', {
   number: '5511999999999',
-  text: 'Ola!',
+  text: 'Olá!',
 })
+console.log(res.messageid)
 
-// Verificar status da instancia
 const status = await client.instance.getStatus('instance-token')
 ```
 
-## Configuracao
+## Configuração
 
 ```typescript
 interface UazapiClientConfig {
-  baseUrl: string                    // URL base da API (obrigatorio)
-  adminToken?: string                // Token admin (header: admintoken)
-  openaiApiKey?: string              // Chave OpenAI para transcricao
-  timeout?: number                   // Timeout em ms (padrao: 30000)
-  headers?: Record<string, string>   // Headers adicionais
+  baseUrl: string                    // Server URL (obrigatório). Prefixos de path são preservados.
+  adminToken?: string                // Header `admintoken` para operações admin
+  openaiApiKey?: string              // Padrão para transcrição em message.download/transcribe
+  timeout?: number                   // ms (padrão: 30000; 0 desativa)
+  headers?: Record<string, string>   // Headers extras em todas as requisições
 }
 ```
 
-### Variaveis de Ambiente
+### Autenticação
 
-O SDK usa estas variaveis como fallback quando nenhuma configuracao e fornecida:
+| Tipo | Header | Uso |
+|------|--------|-----|
+| Instância | `token` | Passado como **primeiro argumento** de cada método (`instanceToken`) |
+| Admin | `admintoken` | Vem de `adminToken` na configuração |
+| Nenhuma | — | `admin.serverStatus()`, `proxy.listCountries()` e `proxy.listCities()` |
 
-| Variavel | Descricao |
+### Variáveis de ambiente
+
+`createUazapiClient()` e o singleton `uazapiClient` usam como fallback (sem `baseUrl` nem `UAZAPI_URL`, a Server URL fica como o placeholder `https://[SERVER].uazapi.com` e as requisições lançam `UazapiError` até ser configurada):
+
+| Variável | Descrição |
 |----------|-----------|
-| `UAZAPI_URL` | URL base da API |
+| `UAZAPI_URL` | Server URL |
 | `UAZAPI_ADMIN_TOKEN` | Token de administrador |
-| `OPENAI_API_KEY` | Chave da API OpenAI |
+| `OPENAI_API_KEY` | Chave OpenAI para transcrição |
 
-```typescript
-// Usando variaveis de ambiente (sem config explicita)
-import { uazapiClient } from '@eziocm/uazapi'
+## Módulos
 
-await uazapiClient.instance.getStatus('token')
-```
-
-## Modulos
-
-| Modulo | Descricao |
+| Módulo | Cobertura |
 |--------|-----------|
-| `client.instance` | Criar, conectar, status, presenca, perfil |
-| `client.send` | Texto, midia, contato, localizacao, interativos |
-| `client.message` | Download, transcricao, edicao, exclusao |
-| `client.contact` | Verificacao, listagem, bloqueio |
-| `client.group` | Criar, gerenciar participantes, convite |
-| `client.chat` | Listar, arquivar, fixar, silenciar |
-| `client.webhook` | Configurar, consultar, remover |
-| `client.label` | Listar, atribuir, editar etiquetas |
-| `client.campaign` | Envio em massa, controle de campanhas |
-| `client.chatbot` | Configuracao IA, agentes, base de conhecimento |
+| `client.admin` | Status do servidor, reinício, rotação do admin token |
+| `client.instance` | Criar, listar, conectar, desconectar, resetar, status, limites, renomear, excluir, privacidade, presença, campos admin, rotação de token, status do histórico, delay async, mapa de campos CRM |
+| `client.proxy` | Proxy da instância e países/cidades do proxy gerenciado |
+| `client.profile` | Nome e imagem do perfil |
+| `client.send` | Texto, mídia, contato, localização, status, menu, carrossel, botão de localização, pedido de pagamento, status de pagamento, PIX, evento. Atalhos: `image`, `video`, `audio`, `ptt`, `ptv`, `document`, `sticker`, `buttons`, `list`, `poll` |
+| `client.message` | Presença, download/transcrição, busca, recibos, histórico sob demanda, reload, leitura, reação, edição, exclusão, fixação, fila async |
+| `client.group` | Grupos e comunidades: criação, info, convites, entrada/saída, listagem (legada e paginada) e todas as configurações e participantes |
+| `client.newsletter` | Canais: criação, listagem, info, busca no diretório, mensagens, reações, follow/mute, configurações, administração e transferência de dono |
+| `client.webhook` | Webhook da instância e global, com diagnóstico de falhas |
+| `client.sse` | Eventos em tempo real via Server-Sent Events |
+| `client.campaign` | Envio em massa simples e avançado, controle, listagem, mensagens e métricas |
+| `client.chat` | Busca, contadores, excluir, arquivar, fixar, silenciar, lido/não lido, mensagens temporárias, etiquetas, notas internas, avatar |
+| `client.contact` | Agenda, listagem paginada, verificação de números, detalhes, bloqueios |
+| `client.lead` | CRM: editar lead, concluir atendimentos, tags de lead |
+| `client.label` | Listar, criar/editar/apagar e recarregar etiquetas |
+| `client.call` | Fazer e rejeitar chamadas |
+| `client.chatwoot` | Configuração da integração Chatwoot |
+| `client.business` | Perfil comercial, categorias, catálogo de produtos e coleções |
+| `client.quickReply` | CRUD de respostas rápidas |
+
+Cada método documenta no JSDoc o verbo, o path, a autenticação e o link da referência oficial.
 
 ## Exemplos
 
-### Gerenciamento de Instancias
+### Instâncias
 
 ```typescript
-// Listar todas as instancias (requer admin token)
-const instances = await client.instance.listAll()
+const created = await client.instance.create({ name: 'minha-instancia' }) // admin
+const token = created.token!
 
-// Criar nova instancia
-const newInstance = await client.instance.create({
-  name: 'minha-instancia',
-})
+const qr = await client.instance.connect(token)                 // QR Code
+const pair = await client.instance.connect(token, { phone: '5511999999999' }) // pair code
 
-// Conectar instancia (gera QR Code)
-const qr = await client.instance.connect('instance-token')
-
-// Verificar status
-const status = await client.instance.getStatus('instance-token')
+const all = await client.instance.listAll()                     // admin
+const limits = await client.instance.getMessageLimits(token)
 ```
 
-### Envio de Mensagens
+### Envio
 
 ```typescript
-// Texto
-await client.send.text('token', {
+await client.send.image(token, {
   number: '5511999999999',
-  text: 'Ola!',
+  file: 'https://exemplo.com/foto.jpg',
+  text: 'Legenda',
 })
 
-// Imagem
-await client.send.image('token', {
-  number: '5511999999999',
-  url: 'https://exemplo.com/foto.jpg',
-  caption: 'Minha foto',
-})
+await client.send.ptt(token, { number: '5511999999999', file: 'https://exemplo.com/audio.ogg' })
 
-// Audio
-await client.send.audio('token', {
-  number: '5511999999999',
-  url: 'https://exemplo.com/audio.mp3',
-})
-
-// Documento
-await client.send.document('token', {
-  number: '5511999999999',
-  url: 'https://exemplo.com/doc.pdf',
-  fileName: 'documento.pdf',
-})
-
-// Localizacao
-await client.send.location('token', {
+await client.send.location(token, {
   number: '5511999999999',
   latitude: -23.5505,
   longitude: -46.6333,
-  name: 'Sao Paulo',
+  name: 'São Paulo',
 })
 
-// Enquete
-await client.send.poll('token', {
+await client.send.poll(token, {
   number: '5511999999999',
-  name: 'Qual sua cor favorita?',
-  options: [{ optionName: 'Azul' }, { optionName: 'Vermelho' }],
+  text: 'Qual sua cor favorita?',
+  choices: ['Azul', 'Vermelho'],
 })
 ```
 
-### Contatos
+### Contatos e chats
 
 ```typescript
-// Verificar se numero tem WhatsApp
-const check = await client.contact.checkNumber('token', {
-  phone: '5511999999999',
-})
+const check = await client.contact.checkNumber(token, { numbers: ['5511999999999'] })
+await client.contact.block(token, { number: '5511999999999', block: true })
+await client.contact.unblock(token, '5511999999999')
 
-// Bloquear contato
-await client.contact.block('token', { number: '5511999999999' })
+const chats = await client.chat.find(token, { wa_isGroup: false, limit: 20 })
+await client.chat.archive(token, { number: '5511999999999', archive: true })
 ```
 
-### Grupos
+### Grupos e canais
 
 ```typescript
-// Criar grupo
-const group = await client.group.create('token', {
+const group = await client.group.create(token, {
   name: 'Meu Grupo',
-  participants: ['5511999999999', '5511888888888'],
+  participants: ['5511999999999'],
 })
+const info = await client.group.getInfo(token, { groupjid: '120363000000000000@g.us' })
+await client.group.addParticipants(token, '120363000000000000@g.us', ['5511888888888'])
 
-// Obter info do grupo
-const info = await client.group.getInfo('token', { groupJid: 'grupo-id' })
+const channel = await client.newsletter.create(token, { name: 'Novidades' })
 ```
 
 ### Webhooks
 
 ```typescript
-// Configurar webhook
-await client.webhook.set('token', {
+await client.webhook.set(token, {
   url: 'https://meusite.com/webhook',
   events: ['messages', 'connection'],
 })
-
-// Consultar webhook
-const webhook = await client.webhook.get('token')
+const errors = await client.webhook.getErrors(token)
 ```
 
-### Campanhas
+Tipando o receptor:
 
 ```typescript
-// Criar campanha
-const campaign = await client.campaign.create('token', {
-  name: 'Promocao',
+import { isWebhookEvent, type WebhookPayload } from '@eziocm/uazapi'
+
+app.post('/webhook', (req, res) => {
+  const body: unknown = req.body
+  if (isWebhookEvent(body, 'messages')) {
+    console.log(body.message?.chatid) // tipado como WebhookPayload<'messages'>
+  }
+  res.sendStatus(200)
+})
+```
+
+### Eventos em tempo real (SSE)
+
+```typescript
+const controller = new AbortController()
+
+for await (const evt of client.sse.subscribe(token, {
+  events: ['messages', 'chats'],
+  excludeMessages: ['wasSentByApi'],
+  signal: controller.signal,
+})) {
+  console.log(evt.data)
+}
+
+// Ou com EventSource (atenção: o token vai na URL)
+const url = client.sse.url(token, { events: ['messages'] })
+```
+
+### Envio em massa
+
+```typescript
+const campaign = await client.campaign.create(token, {
   numbers: ['5511999999999'],
-  message: 'Aproveite nossa oferta!',
+  type: 'text',
+  text: 'Aproveite nossa oferta!',
+  delayMin: 10,
+  delayMax: 30,
+  scheduled_for: 1,
 })
-
-// Pausar campanha
-await client.campaign.pause('token', { campaignId: 'id' })
+await client.campaign.stop(token, 'folder-id')
+await client.campaign.continue(token, 'folder-id')
+const stats = await client.campaign.getStats(token)
 ```
 
-### Chatbot IA
+### Transcrição de áudio
 
 ```typescript
-// Configurar chatbot
-await client.chatbot.setConfig('token', { enabled: true })
-
-// Criar agente
-await client.chatbot.createAgent('token', {
-  name: 'Assistente',
-  instructions: 'Voce e um assistente de vendas.',
-})
+const client = new UazapiClient({ baseUrl, openaiApiKey: process.env.OPENAI_API_KEY })
+const result = await client.message.transcribe(token, { id: 'MESSAGE_ID' })
 ```
 
-## Tratamento de Erros
+## Tipos
+
+Todos os tipos vêm do contrato oficial:
 
 ```typescript
-import { UazapiClient, UazapiError } from '@eziocm/uazapi'
+import type {
+  SendTextRequest,          // <OperationId>Request
+  SendTextResponse,         // <OperationId>Response
+  ListRegionCitiesQuery,    // <OperationId>Query
+  Instance, Chat, Message,  // schemas de components
+  WebhookPayload,           // payload por evento
+  RequestBody, ResponseBody // helpers genéricos por operationId
+} from '@eziocm/uazapi'
+
+type Body = RequestBody<'sendMenu'>
+```
+
+Para chamadas fora dos módulos, use `client.http.get/post/put/patch/delete`.
+
+## Tratamento de erros
+
+```typescript
+import { UazapiError } from '@eziocm/uazapi'
 
 try {
-  await client.send.text('token', { number: '...', text: '...' })
+  await client.send.text(token, { number: '5511999999999', text: 'Olá!' })
 } catch (error) {
   if (error instanceof UazapiError) {
-    console.error('Status:', error.statusCode)  // 401, 404, etc.
-    console.error('Path:', error.path)           // '/send/text'
-    console.error('Method:', error.method)       // 'POST'
-    console.error('Response:', error.response)   // corpo da resposta
+    error.statusCode // ex.: 401, 404, 429
+    error.response   // corpo da resposta (JSON ou texto)
+    error.path       // ex.: '/send/text'
+    error.method     // ex.: 'POST'
   }
 }
 ```
 
-## TypeScript
+## Atualizando para uma nova versão da API
 
-O SDK inclui tipagem completa para todos os endpoints:
-
-```typescript
-import type {
-  UazapiClientConfig,
-  SendTextRequest,
-  SendMessageResponse,
-  InstanceData,
-  WebhookPayload,
-} from '@eziocm/uazapi'
+```bash
+npm run spec:update   # baixa o openapi-bundled.json oficial e regenera src/generated/
+npm test              # o teste de cobertura lista operações novas sem método no SDK
 ```
 
-## Factory e Singleton
+## Migração da v1 para a v2
 
-```typescript
-import { createUazapiClient, uazapiClient } from '@eziocm/uazapi'
+A v2 segue a API uazapi v3. As rotas removidas da API saíram do SDK, e os tipos escritos à mão foram substituídos pelos gerados.
 
-// Singleton pre-configurado com variaveis de ambiente
-await uazapiClient.send.text('token', { number: '...', text: '...' })
+| v1 | v2 |
+|----|----|
+| `client.chatbot.*` | Removido (os endpoints `/agent`, `/trigger`, `/knowledge` e `/function` não existem na v3) |
+| `instance.create` → `/instance/init` | `instance.create` → `/instance/create` |
+| `instance.deleteByName`, `logout`, `restart`, `updateProfile`, `updateChatbotSettings` | Removidos. Use `instance.delete`, `instance.disconnect`, `instance.reset` e `profile.*` |
+| `send.link`, `send.template`, `send.file`, `send.gif`, `send.reaction` | Removidos. Use `send.text` (com `linkPreview`), `send.media` e `message.react` |
+| `chat.list`, `chat.search` | `chat.find` |
+| `chat.editLead` | `lead.edit` |
+| `campaign.pause` | `campaign.stop` |
+| `campaign.list` (`/sender/list`) | `campaign.list` (`/sender/listfolders`) |
+| `campaign.clearOldMessages` | `campaign.clearDone` / `campaign.clearAll` |
+| `contact.getInfo` | `contact.getDetails` |
+| `group.setPhoto` | `group.updateImage` |
+| `label.manage` | `chat.labels` |
+| `message.markAsRead` etc. | Mesmos nomes, agora com os campos do contrato v3 |
+| `webhook.remove`, `setGlobal` | `webhook.set` (com `enabled`/`action`) e `webhook.setGlobal` |
+| `quickReply.edit` / `list` (`/quickreply/*`) | `quickReply.create/get/update/delete/list` (`/quick-replies`) |
 
-// Criar instancia customizada
-const custom = createUazapiClient({
-  baseUrl: 'https://outro.uazapi.com',
-  timeout: 60000,
-})
-```
+Novos na v2: `admin`, `newsletter`, `sse` e `lead`, além de privacidade, limites de mensagens, histórico sob demanda, recibos, notas internas, coleções de catálogo, eventos e status de pagamento.
 
-## Licenca
+## Licença
 
 MIT
